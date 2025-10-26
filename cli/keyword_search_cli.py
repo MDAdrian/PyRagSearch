@@ -3,6 +3,8 @@
 import argparse
 import json
 import os
+import string
+
 
 def load_json(file_path):
     # --- Load JSON file ---
@@ -25,15 +27,22 @@ def main() -> None:
             search_query = args.query
             print(f"Searching for: {args.query}")
 
+            # --- Remove punctuation and lowercase ---
+            translator = str.maketrans("", "", string.punctuation)
+            clean_query = search_query.translate(translator).lower()
+
             # load json
             data = load_json(os.path.join(os.getcwd(), "data", "movies.json"))
 
             # --- Search and filter ---
             movies = data.get("movies", [])
-            results = [
-                movie for movie in movies
-                if search_query.lower() in movie.get("title", "").lower()
-            ]
+            results = []
+            for movie in movies:
+                title = movie.get("title", "")
+                clean_title = title.translate(translator).lower()
+
+                if clean_query in clean_title:
+                    results.append(movie)
 
             # --- Sort by ID ascending ---
             results.sort(key=lambda m: m.get("id", 0))
