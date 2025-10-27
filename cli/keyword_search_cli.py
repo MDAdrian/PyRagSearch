@@ -12,6 +12,12 @@ def load_json(file_path):
         data = json.load(f)
     return data
 
+def clean_and_tokenize(text: str, translator):
+    """Remove punctuation, lowercase, split into non-empty tokens."""
+    clean_text = text.translate(translator).lower()
+    tokens = [t for t in clean_text.split() if t]
+    return tokens
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Keyword Search CLI")
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
@@ -21,15 +27,15 @@ def main() -> None:
 
     args = parser.parse_args()
 
+    translator = str.maketrans("", "", string.punctuation)
+
     match args.command:
         case "search":
             # print the search query here
             search_query = args.query
             print(f"Searching for: {args.query}")
 
-            # --- Remove punctuation and lowercase ---
-            translator = str.maketrans("", "", string.punctuation)
-            clean_query = search_query.translate(translator).lower()
+            query_tokens = clean_and_tokenize(search_query, translator)
 
             # load json
             data = load_json(os.path.join(os.getcwd(), "data", "movies.json"))
@@ -39,9 +45,10 @@ def main() -> None:
             results = []
             for movie in movies:
                 title = movie.get("title", "")
-                clean_title = title.translate(translator).lower()
+                title_tokens = clean_and_tokenize(title, translator)
 
-                if clean_query in clean_title:
+                # Match if any query token appears in any title token
+                if any(q in t for q in query_tokens for t in title_tokens):
                     results.append(movie)
 
             # --- Sort by ID ascending ---
