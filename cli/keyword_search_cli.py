@@ -12,11 +12,20 @@ def load_json(file_path):
         data = json.load(f)
     return data
 
+def load_stop_words(file_path):
+    with open(file_path, "r", encoding="utf-8") as f:
+        data = f.read().splitlines()
+    return data
+
 def clean_and_tokenize(text: str, translator):
     """Remove punctuation, lowercase, split into non-empty tokens."""
     clean_text = text.translate(translator).lower()
     tokens = [t for t in clean_text.split() if t]
     return tokens
+
+def clean_stop_words(words: list, stop_words: list):
+    """Remove stop words."""
+    return [word for word in words if word not in stop_words]
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Keyword Search CLI")
@@ -28,6 +37,10 @@ def main() -> None:
     args = parser.parse_args()
 
     translator = str.maketrans("", "", string.punctuation)
+    # load json
+    data = load_json(os.path.join(os.getcwd(), "data", "movies.json"))
+    # load stop words
+    stop_words = load_stop_words(os.path.join(os.getcwd(), "data", "stopwords.txt"))
 
     match args.command:
         case "search":
@@ -36,9 +49,7 @@ def main() -> None:
             print(f"Searching for: {args.query}")
 
             query_tokens = clean_and_tokenize(search_query, translator)
-
-            # load json
-            data = load_json(os.path.join(os.getcwd(), "data", "movies.json"))
+            query_tokens = clean_stop_words(query_tokens, stop_words)
 
             # --- Search and filter ---
             movies = data.get("movies", [])
@@ -46,6 +57,7 @@ def main() -> None:
             for movie in movies:
                 title = movie.get("title", "")
                 title_tokens = clean_and_tokenize(title, translator)
+                title_tokens = clean_stop_words(title_tokens, stop_words)
 
                 # Match if any query token appears in any title token
                 if any(q in t for q in query_tokens for t in title_tokens):
