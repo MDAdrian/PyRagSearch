@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import string
+from nltk.stem import PorterStemmer
 
 
 def load_json(file_path):
@@ -42,6 +43,8 @@ def main() -> None:
     # load stop words
     stop_words = load_stop_words(os.path.join(os.getcwd(), "data", "stopwords.txt"))
 
+    stemmer = PorterStemmer()
+
     match args.command:
         case "search":
             # print the search query here
@@ -50,6 +53,11 @@ def main() -> None:
 
             query_tokens = clean_and_tokenize(search_query, translator)
             query_tokens = clean_stop_words(query_tokens, stop_words)
+
+            stem_words = []
+            for token in query_tokens:
+                stem_words.append(stemmer.stem(token))
+            query_tokens = stem_words.copy()
 
             # --- Search and filter ---
             movies = data.get("movies", [])
