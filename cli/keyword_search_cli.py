@@ -3,8 +3,39 @@
 import argparse
 import json
 import os
+import pickle
 import string
 from nltk.stem import PorterStemmer
+
+class InvertedIndex:
+    def __init__(self, translator):
+        self.index = {}
+        self.docmap = {}
+        self.translator = translator
+
+    def __add_document(self, doc_id, text):
+        token_text = clean_and_tokenize(text, self.translator)
+        self.index[doc_id] = token_text
+
+    def get_documents(self, term) -> list:
+        term = term.lower()
+        document_ids = list()
+        for doc_id, terms in self.index.items():
+            if term in terms:
+                document_ids.append(doc_id)
+        return sorted(document_ids)
+
+    def build(self, movies):
+        for m in movies['movies']:
+            text = f"{m['title']} {m['description']}"
+            self.__add_document(m['id'], text)
+            self.docmap[m['id']] = m
+
+    def save(self):
+        if not os.path.isdir("cache"):
+            os.mkdir("cache")
+        pickle.dump(self.index, open(os.path.join("cache", "index.pkl"), "wb"))
+        pickle.dump(self.docmap, open(os.path.join("cache", "docmap.pkl"), "wb"))
 
 
 def load_json(file_path):
@@ -28,12 +59,14 @@ def clean_stop_words(words: list, stop_words: list):
     """Remove stop words."""
     return [word for word in words if word not in stop_words]
 
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Keyword Search CLI")
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
 
     search_parser = subparsers.add_parser("search", help="Search movies using BM25")
     search_parser.add_argument("query", type=str, help="Search query")
+    subparsers.add_parser("build", help="Build index")
 
     args = parser.parse_args()
 
@@ -80,6 +113,10 @@ def main() -> None:
             # --- Print output ---
             for i, movie in enumerate(results, start=1):
                 print(f"{i}. {movie.get('title', 'Unknown Title')}")
+        case "build":
+            inv_idx = InvertedIndex(translator)
+            inv_idx.build(data)
+            inv_idx.save()
         case _:
             parser.print_help()
 
