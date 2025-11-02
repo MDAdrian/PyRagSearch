@@ -5,13 +5,19 @@ import json
 import os
 import pickle
 import string
+import sys
+
 from nltk.stem import PorterStemmer
 
 class InvertedIndex:
-    def __init__(self, translator):
+    def __init__(self, translator, stopwords, stemmer):
         self.index = {}
         self.docmap = {}
         self.translator = translator
+        self.stopwords = stopwords
+        self.stemmer = stemmer
+        self.index_path = os.path.join("cache", "index.pkl")
+        self.docmap_path = os.path.join("cache", "docmap.pkl")
 
     def __add_document(self, doc_id, text):
         token_text = clean_and_tokenize(text, self.translator)
@@ -19,10 +25,11 @@ class InvertedIndex:
 
     def get_documents(self, term) -> list:
         term = term.lower()
-        document_ids = list()
-        for doc_id, terms in self.index.items():
-            if term in terms:
-                document_ids.append(doc_id)
+        document_ids = [
+            doc_id
+            for doc_id, tokens in self.index.items()
+            if any(token.startswith(term) for token in tokens)
+        ]
         return sorted(document_ids)
 
     def build(self, movies):
@@ -34,8 +41,18 @@ class InvertedIndex:
     def save(self):
         if not os.path.isdir("cache"):
             os.mkdir("cache")
-        pickle.dump(self.index, open(os.path.join("cache", "index.pkl"), "wb"))
-        pickle.dump(self.docmap, open(os.path.join("cache", "docmap.pkl"), "wb"))
+        pickle.dump(self.index, open(self.index_path, "wb"))
+        pickle.dump(self.docmap, open(self.docmap_path, "wb"))
+
+    def load(self):
+        if not os.path.exists(self.index_path):
+            raise FileNotFoundError("Index does not exist")
+        if not os.path.exists(self.docmap_path):
+            raise FileNotFoundError("Docmap does not exist")
+        with open(self.index_path, "rb") as f:
+            self.index = pickle.load(f)
+        with open(self.docmap_path, "rb") as f:
+            self.docmap = pickle.load(f)
 
 
 def load_json(file_path):
@@ -59,6 +76,13 @@ def clean_stop_words(words: list, stop_words: list):
     """Remove stop words."""
     return [word for word in words if word not in stop_words]
 
+def clean_to_stem(tokens: list, stemmer):
+    stem_words = []
+    for token in tokens:
+        stem_words.append(stemmer.stem(token))
+    stem_tokens = stem_words.copy()
+    return stem_tokens
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Keyword Search CLI")
@@ -72,11 +96,13 @@ def main() -> None:
 
     translator = str.maketrans("", "", string.punctuation)
     # load json
-    data = load_json(os.path.join(os.getcwd(), "data", "movies.json"))
+    movies = load_json(os.path.join(os.getcwd(), "data", "movies.json"))
+    movies = movies["movies"]
     # load stop words
     stop_words = load_stop_words(os.path.join(os.getcwd(), "data", "stopwords.txt"))
 
     stemmer = PorterStemmer()
+    inv_idx = InvertedIndex(translator, stop_words, stemmer)
 
     match args.command:
         case "search":
@@ -87,39 +113,35 @@ def main() -> None:
             query_tokens = clean_and_tokenize(search_query, translator)
             query_tokens = clean_stop_words(query_tokens, stop_words)
 
-            stem_words = []
-            for token in query_tokens:
-                stem_words.append(stemmer.stem(token))
-            query_tokens = stem_words.copy()
+            query_tokens = clean_to_stem(query_tokens, stemmer)
 
             # --- Search and filter ---
-            movies = data.get("movies", [])
+            inv_idx.load()
+
             results = []
-            for movie in movies:
-                title = movie.get("title", "")
-                title_tokens = clean_and_tokenize(title, translator)
-                title_tokens = clean_stop_words(title_tokens, stop_words)
+            for query_token in query_tokens:
+                found_items = inv_idx.get_documents(query_token)
+                results.extend(found_items)
 
-                # Match if any query token appears in any title token
-                if any(q in t for q in query_tokens for t in title_tokens):
-                    results.append(movie)
-
+            # movies = data.get("movies", [])
+            # for movie in movies:
+            #     title = movie.get("title", "")
+            #     title_tokens = clean_and_tokenize(title, translator)
+            #     title_tokens = clean_stop_words(title_tokens, stop_words)
+            #
+            #     # Match if any query token appears in any title token
+            #     if any(q in t for q in query_tokens for t in title_tokens):
+            #         results.append(movie)
+            #
             # --- Sort by ID ascending ---
-            results.sort(key=lambda m: m.get("id", 0))
+            # results.sort(key=lambda m: m.get("id", 0))
 
             # --- Truncate to 5 results ---
             results = results[:5]
-
+            #
             # --- Print output ---
-            for i, movie in enumerate(results, start=1):
-                print(f"{i}. {movie.get('title', 'Unknown Title')}")
-        case "build":
-            inv_idx = InvertedIndex(translator)
-            inv_idx.build(data)
-            inv_idx.save()
-        case _:
-            parser.print_help()
-
+            for movie_id in results:
+                print(f"{movies[movie_id-1].get('id')}. {movies[movie_id-1].get('title', 'Unknown Title')}")
 
 if __name__ == "__main__":
     main()
